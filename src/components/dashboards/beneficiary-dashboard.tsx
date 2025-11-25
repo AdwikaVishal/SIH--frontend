@@ -1,6 +1,7 @@
+// src/components/dashboard/BeneficiaryDashboard.tsx
 'use client';
 
-import { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -17,16 +18,15 @@ import {
   Cell,
 } from 'recharts';
 import {
-  AlertCircle,
   CheckCircle2,
-  ChevronRight,
   IndianRupee,
-  Languages,
-  Lightbulb,
-  MoreHorizontal,
   ThumbsUp,
   UploadCloud,
-  FileText,
+  RefreshCw,
+  Loader2,
+  ShieldCheck,
+  Lightbulb,
+  BarChart3,
 } from 'lucide-react';
 
 import { MOCK_BENEFICIARY_DATA, type User } from '@/lib/data';
@@ -38,7 +38,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
@@ -50,254 +49,652 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import {
   ChartConfig,
   ChartContainer,
-  ChartTooltip,
   ChartTooltipContent,
 } from '@/components/ui/chart';
 import { useRouter } from 'next/navigation';
 import BillUpload from './bill-upload';
 import { type BillParserOutput } from '@/ai/flows/bill-parser';
 import { useLanguage } from '@/contexts/language-context';
+import { useToast } from '@/hooks/use-toast';
+
+type Props = {
+  activeTab?: string;
+};
 
 const chartConfig: ChartConfig = {
-  essential: {
-    label: 'Essential',
-    color: 'hsl(var(--chart-1))',
-  },
-  discretionary: {
-    label: 'Discretionary',
-    color: 'hsl(var(--chart-2))',
-  },
+  essential: { label: 'Essential', color: 'hsl(var(--chart-1))' },
+  discretionary: { label: 'Discretionary', color: 'hsl(var(--chart-2))' },
 };
 
 const repaymentChartConfig: ChartConfig = {
-    paid: { label: "Paid", color: "hsl(var(--chart-2))" },
-    due: { label: "Due", color: "hsl(var(--chart-1))" },
+  paid: { label: 'Paid', color: 'hsl(var(--chart-2))' },
+  due: { label: 'Due', color: 'hsl(var(--chart-1))' },
+};
+
+function safeT(t: (k: string) => string, key: string, fallback = '') {
+  try {
+    const res = t(key);
+    return typeof res === 'string' && res.length > 0 ? res : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
-export default function BeneficiaryDashboard({ activeTab = 'overview' }: { activeTab?: string }) {
+/* ---------- Small subcomponents (keeps main render tidy) ---------- */
+
+const ProfileBlock: React.FC<{ user?: User; t: (k: string) => string }> = ({ user, t }) => {
+  return (
+    <div className="flex items-center space-x-4">
+      <Avatar className="h-16 w-16">
+        {user?.avatar ? <AvatarImage src={user.avatar} alt={`${user?.name ?? 'User'} avatar`} /> : <AvatarFallback>{(user?.name?.charAt(0) ?? '?')}</AvatarFallback>}
+      </Avatar>
+      <div>
+        <h3 className="text-lg font-semibold">{user?.name ?? safeT(t, 'welcome_message', 'Welcome')}</h3>
+        <p className="text-sm text-muted-foreground">{user?.email ?? ''}</p>
+      </div>
+    </div>
+  );
+};
+
+const ScorePie: React.FC<{ value: number; score: number; t: (k: string) => string }> = React.memo(({ value, score, t }) => {
+  const clamped = Math.max(0, Math.min(100, Math.round(value)));
+  return (
+    <div className="relative h-40 w-40">
+      <ResponsiveContainer width="100%" height="100%">
+        <PieChart>
+          <Pie
+            data={[{ value: clamped }, { value: 100 - clamped }]}
+            dataKey="value"
+            innerRadius={60}
+            outerRadius={78}
+            startAngle={90}
+            endAngle={450}
+            cornerRadius={8}
+          >
+            <Cell fill="rgba(255,255,255,0.98)" />
+            <Cell fill="rgba(255,255,255,0.15)" />
+          </Pie>
+        </PieChart>
+      </ResponsiveContainer>
+      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+        <span className="text-4xl font-bold mb-1">{score}</span>
+        <span className="text-[10px] uppercase tracking-[0.2em] text-white/90 font-medium">{safeT(t, 'credit_score', 'Credit Score')}</span>
+      </div>
+    </div>
+  );
+});
+ScorePie.displayName = 'ScorePie';
+
+/* --------------------- Main Component --------------------- */
+
+export default function BeneficiaryDashboard({ activeTab = 'overview' }: Props) {
   const { user } = useAuth();
   const router = useRouter();
   const { t } = useLanguage();
-  const [savedBills, setSavedBills] = useState<BillParserOutput[]>([]);
+  const { toast } = useToast();
 
+  const [savedBills, setSavedBills] = useState<BillParserOutput[]>([]);
+  const [rescoreStatus, setRescoreStatus] = useState<'idle' | 'pending' | 'completed'>('idle');
+  const [isUploading, setIsUploading] = useState(false);
+
+  // Data from mock — keep these local so component is testable without backend.
   const {
-    creditScore,
-    riskLevel,
-    insights,
-    repaymentSchedule,
-    consumptionBehavior,
-    repaymentTrends,
-    financialAdvice,
+    creditScore = 0,
+    riskLevel = 'Unknown',
+    insights = [],
+    repaymentSchedule = [],
+    consumptionBehavior = [],
+    repaymentTrends = [],
+    financialAdvice = [],
+    scoreSummary,
+    scoreBands,
+    applicationJourney = [],
   } = MOCK_BENEFICIARY_DATA;
 
-  const scorePercentage = (creditScore / 1000) * 100;
-  
+  // scorePercentage (0-100)
+  const scorePercentage = useMemo(() => {
+    const raw = Number(creditScore) / 1000 * 100;
+    return Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 0;
+  }, [creditScore]);
+
+  // memoize formatted repayment schedule if heavy
+  const formattedRepayments = useMemo(() => repaymentSchedule.map(p => ({ ...p })), [repaymentSchedule]);
+
+  // handle navigation + tabs
   const handleTabChange = (value: string) => {
-    router.push(`/dashboard?tab=${value}`, { scroll: false });
+    // update query param without scroll
+    router.push(`/dashboard?tab=${encodeURIComponent(value)}`, { scroll: false });
   };
-  
+
   const handleSaveBill = (bill: BillParserOutput) => {
     setSavedBills(prev => [...prev, bill]);
+    toast({
+      title: safeT(t, 'parsed_bill_data', 'Parsed bill added'),
+      description: safeT(t, 'saved_bills_desc', ''),
+    });
   };
 
+  useEffect(() => {
+    if (rescoreStatus === 'pending') {
+      const timer = setTimeout(() => {
+        setRescoreStatus('completed');
+        toast({
+          title: safeT(t, 'request_rescore', 'Re-score complete'),
+          description: safeT(t, 'request_rescore_pending', 'Re-scoring completed.'),
+        });
+      }, 3800);
+      return () => clearTimeout(timer);
+    }
+  }, [rescoreStatus, toast, t]);
+
+  const handleRescoreRequest = () => {
+    if (rescoreStatus === 'pending') return;
+    setRescoreStatus('pending');
+    toast({
+      title: safeT(t, 'request_rescore', 'Re-score requested'),
+      description: safeT(t, 'request_rescore_pending', 'Re-scoring in progress...'),
+    });
+  };
+
+  const handleMockUpload = () => {
+    if (isUploading) return;
+    setIsUploading(true);
+    toast({
+      title: 'Uploading',
+      description: 'Parsing your document for verification...',
+    });
+    setTimeout(() => {
+      setIsUploading(false);
+      toast({
+        title: 'Document added',
+        description: 'Your document now helps strengthen your profile.',
+      });
+    }, 1600);
+  };
 
   return (
-    <Tabs value={activeTab} onValueChange={handleTabChange} defaultValue="overview">
-      <TabsContent value="overview" className="space-y-6 mt-0">
-        <div className="grid gap-6 md:grid-cols-3">
-          <Card className="md:col-span-1">
-            <CardHeader>
-              <CardTitle>{t('welcome_message')}, {user?.name.split(' ')[0]}!</CardTitle>
-              <CardDescription>{t('financial_summary')}</CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col items-center text-center">
-              <div className="relative h-40 w-40">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={[{ value: scorePercentage }, { value: 100 - scorePercentage }]}
-                      dataKey="value"
-                      innerRadius={60}
-                      outerRadius={70}
-                      startAngle={90}
-                      endAngle={450}
-                      cornerRadius={5}
-                      cy="50%"
-                    >
-                      <Cell fill="hsl(var(--primary))" />
-                      <Cell fill="hsl(var(--muted))" />
-                    </Pie>
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-4xl font-bold text-primary">{creditScore}</span>
-                  <span className="text-sm font-medium text-muted-foreground">{t('credit_score')}</span>
+    <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20">
+      <Tabs value={activeTab} onValueChange={handleTabChange} defaultValue="overview" aria-label="Beneficiary dashboard tabs">
+        {/* -------------------- Overview -------------------- */}
+        <TabsContent value="overview" className="space-y-8 mt-0 p-1" aria-live="polite">
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card className="lg:col-span-2 overflow-hidden border-0 bg-gradient-to-br from-[#2B4C7E] via-[#3B9B7A] via-[#5FB996] to-[#E8B44F] text-white shadow-2xl relative group">
+            {/* Animated background effects */}
+            <div className="absolute inset-0 bg-gradient-to-r from-black/20 via-transparent to-white/10" />
+            <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl animate-pulse" />
+            <div className="absolute bottom-0 left-0 w-48 h-48 bg-white/5 rounded-full blur-2xl" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent" />
+            
+            <CardContent className="relative p-8 lg:p-10">
+              {/* Header Label */}
+              <div className="mb-6">
+                <p className="text-xs uppercase tracking-[0.4em] text-white/90 font-semibold">
+                  {safeT(t, 'composite_score_card_title', 'Composite Beneficiary Score')}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
+                {/* Left Section - Score Circle & Info */}
+                <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:gap-8">
+                  {/* Score Circle with Glow */}
+                  <div className="relative flex-shrink-0">
+                    <div className="absolute -inset-4 bg-white/20 rounded-full blur-2xl opacity-60 group-hover:opacity-80 transition-opacity" />
+                    <ScorePie value={scorePercentage} score={creditScore} t={t} />
+                  </div>
+                  
+                  {/* Score Details */}
+                  <div className="space-y-5">
+                    <div>
+                      <h2 className="text-5xl font-bold tracking-tight mb-3">
+                        {scoreSummary?.label ?? 'Confident Low Risk'}
+                      </h2>
+                      <p className="text-lg text-white/95 leading-relaxed max-w-md font-medium">
+                        {scoreSummary?.opportunity ?? 'Eligible for ₹2,00,000 micro-loan'}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-4 flex-wrap">
+                      <Badge className="bg-white/30 hover:bg-white/40 text-white border-white/40 backdrop-blur-md px-4 py-1.5 text-sm font-semibold shadow-lg">
+                        <ShieldCheck className="w-4 h-4 mr-1.5" />
+                        {riskLevel}
+                      </Badge>
+                      <div className="text-sm text-white/80">
+                        Last updated: <span className="font-medium">{scoreSummary?.updatedAt ?? 'Updated 2 hrs ago'}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Section - Actions & Score Display */}
+                <div className="flex flex-col items-center lg:items-end gap-6">
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    className="bg-white/95 hover:bg-white text-[#2B4C7E] font-bold shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105 px-8 py-6 text-base"
+                    onClick={handleRescoreRequest}
+                    disabled={rescoreStatus === 'pending'}
+                    aria-disabled={rescoreStatus === 'pending'}
+                    aria-label={safeT(t, 'request_rescore', 'Request re-score')}
+                  >
+                    {rescoreStatus === 'pending' ? (
+                      <>
+                        <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                        {safeT(t, 'request_rescore_pending', 'Re-scoring in progress…')}
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="mr-2 h-5 w-5" />
+                        {safeT(t, 'request_rescore', 'Request Re-Score')}
+                      </>
+                    )}
+                  </Button>
+                  
+                  <div className="text-center bg-white/10 backdrop-blur-sm rounded-2xl px-8 py-4 border border-white/20">
+                    <div className="text-5xl font-bold mb-1">{creditScore}</div>
+                    <div className="text-sm text-white/90 font-medium tracking-wide">UDAAN Score</div>
+                  </div>
                 </div>
               </div>
-              <Badge variant={riskLevel === 'Low' ? 'default' : 'destructive'} className={`mt-4 ${riskLevel === 'Low' ? 'bg-green-600 text-white' : ''}`}>
-                {riskLevel} {t('risk_level')}
-              </Badge>
             </CardContent>
           </Card>
 
-          <Card className="md:col-span-2">
-            <CardHeader>
-              <CardTitle>{t('ai_score_insights')}</CardTitle>
-              <CardDescription>{t('score_factors')}</CardDescription>
+          <Card className="border-0 shadow-lg bg-gradient-to-br from-card to-card/50">
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-2">
+                <div className="w-2 h-2 bg-primary rounded-full" />
+                {safeT(t, 'risk_income_bands', 'Risk & Income Bands')}
+              </CardTitle>
+              <CardDescription>{safeT(t, 'score_factors', 'Score factors')}</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {insights.map((insight, i) => (
-                <div key={i} className="flex items-start gap-3 rounded-lg border bg-card p-3 transition-all hover:shadow-md">
-                  <ThumbsUp className="h-5 w-5 flex-shrink-0 text-green-600" />
-                  <p className="text-sm text-foreground">{insight}</p>
+            <CardContent className="grid grid-cols-2 gap-6">
+              {(['risk', 'income'] as const).map((type) => (
+                <div key={type}>
+                  <p className="text-xs uppercase text-muted-foreground">{type === 'risk' ? 'Risk Band' : 'Income Band'}</p>
+                  <div className="h-32">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={scoreBands?.[type] ?? []}
+                          dataKey="value"
+                          nameKey="name"
+                          innerRadius={40}
+                          outerRadius={55}
+                          strokeWidth={2}
+                        >
+                          {(scoreBands?.[type] ?? []).map((slice) => (
+                            <Cell key={slice.name} fill={slice.color} />
+                          ))}
+                        </Pie>
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                    {(scoreBands?.[type] ?? []).map((slice) => (
+                      <li key={slice.name} className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: slice.color }} />
+                        <span>{slice.name}</span>
+                        <span className="font-semibold text-foreground ml-auto">{slice.value}%</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               ))}
             </CardContent>
           </Card>
         </div>
 
-        <Card>
-            <CardHeader>
-                <CardTitle>{t('consumption_behavior')}</CardTitle>
-                <CardDescription>{t('spending_habits')}</CardDescription>
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card className="lg:col-span-2 border-0 shadow-lg">
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-2 text-xl">
+                <div className="w-8 h-8 bg-gradient-to-br from-green-500 to-emerald-600 rounded-lg flex items-center justify-center">
+                  <ThumbsUp className="h-4 w-4 text-white" />
+                </div>
+                {safeT(t, 'ai_score_insights', 'AI Score & Insights')}
+              </CardTitle>
+              <CardDescription className="text-base">{safeT(t, 'explainability_reasons', 'Why you were approved')}</CardDescription>
             </CardHeader>
-            <CardContent>
-                <ChartContainer config={chartConfig} className="h-[300px] w-full">
-                    <BarChart data={consumptionBehavior}>
-                        <CartesianGrid vertical={false} />
-                        <XAxis dataKey="name" tickLine={false} tickMargin={10} axisLine={false} />
-                        <YAxis />
-                        <Tooltip content={<ChartTooltipContent indicator="dot" />} />
-                        <Legend />
-                        <Bar dataKey="essential" fill="var(--color-essential)" radius={4} />
-                        <Bar dataKey="discretionary" fill="var(--color-discretionary)" radius={4} />
-                    </BarChart>
-                </ChartContainer>
+            <CardContent className="space-y-4">
+              {insights.length === 0 ? (
+                <div className="text-center py-8">
+                  <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Lightbulb className="h-8 w-8 text-muted-foreground" />
+                  </div>
+                  <p className="text-muted-foreground">No insights available yet.</p>
+                </div>
+              ) : (
+                insights.map((insight, i) => (
+                  <div key={i} className="group flex items-start gap-4 rounded-xl border bg-gradient-to-r from-green-50/50 to-emerald-50/30 p-4 transition-all hover:shadow-md hover:from-green-50 hover:to-emerald-50">
+                    <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0 group-hover:bg-green-200 transition-colors">
+                      <ThumbsUp className="h-4 w-4 text-green-600" aria-hidden />
+                    </div>
+                    <p className="text-sm text-foreground leading-relaxed">{insight}</p>
+                  </div>
+                ))
+              )}
             </CardContent>
-        </Card>
-      </TabsContent>
-      
-      <TabsContent value="repayments" className="space-y-6 mt-0">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('repayment_schedule')}</CardTitle>
-            <CardDescription>{t('upcoming_payments')}</CardDescription>
+          </Card>
+
+          <Card className="border-0 shadow-lg bg-gradient-to-br from-blue-50/50 to-indigo-50/30">
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-2">
+                <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center">
+                  <UploadCloud className="h-4 w-4 text-white" />
+                </div>
+                {safeT(t, 'upload_documents', 'Upload Documents')}
+              </CardTitle>
+              <CardDescription>{safeT(t, 'drag_drop_hint', 'Drag bills, receipts, or recharge slips')}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="group flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/30 p-8 text-center transition-all hover:border-blue-300 hover:bg-blue-50/50">
+                <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mb-4 group-hover:bg-blue-200 transition-colors">
+                  {isUploading ? (
+                    <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+                  ) : (
+                    <UploadCloud className="h-8 w-8 text-blue-600" />
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground mb-4">Electricity bills, recharge slips, micro invoices</p>
+                <Button 
+                  className="bg-blue-600 hover:bg-blue-700 text-white" 
+                  onClick={handleMockUpload} 
+                  disabled={isUploading} 
+                  aria-busy={isUploading}
+                >
+                  {isUploading ? 'Uploading…' : safeT(t, 'manage_documents', 'Manage Documents')}
+                </Button>
+              </div>
+              <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground bg-white/50 rounded-lg p-3">
+                <ShieldCheck className="h-4 w-4 text-green-600" /> 
+                <span>GDPR compliant secure storage</span>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card className="border-0 shadow-lg bg-gradient-to-r from-card to-card/80">
+          <CardHeader className="pb-6">
+            <CardTitle className="flex items-center gap-2 text-xl">
+              <div className="w-8 h-8 bg-gradient-to-br from-purple-500 to-pink-600 rounded-lg flex items-center justify-center">
+                <CheckCircle2 className="h-4 w-4 text-white" />
+              </div>
+              {safeT(t, 'application_journey', 'Loan Application Journey')}
+            </CardTitle>
+            <CardDescription className="text-base">Track each stage of your UDAAN loan lifecycle.</CardDescription>
           </CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Due Date</TableHead>
-                  <TableHead>Amount</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {repaymentSchedule.map(payment => (
-                  <TableRow key={payment.id}>
-                    <TableCell>{payment.dueDate}</TableCell>
-                    <TableCell className="font-medium flex items-center"><IndianRupee className="h-4 w-4 mr-1" />{payment.amount.toLocaleString()}</TableCell>
-                    <TableCell>
-                      <Badge variant={payment.status === 'Paid' ? 'outline' : 'default'} className={payment.status === 'Paid' ? 'border-green-600 text-green-600' : ''}>
-                        {payment.status === 'Paid' && <CheckCircle2 className="mr-1 h-3 w-3" />}
-                        {payment.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {payment.status === 'Upcoming' ? <Button size="sm">Pay Now</Button> : <Button size="sm" variant="outline" disabled>View</Button>}
-                    </TableCell>
-                  </TableRow>
+            <div className="relative">
+              {/* Progress Line */}
+              <div className="absolute top-6 left-6 right-6 h-0.5 bg-muted hidden lg:block">
+                <div 
+                  className="h-full bg-gradient-to-r from-green-500 to-amber-500 transition-all duration-500"
+                  style={{ width: `${(applicationJourney.filter(s => s.status === 'complete').length / applicationJourney.length) * 100}%` }}
+                />
+              </div>
+              
+              <div className="flex flex-col gap-8 lg:flex-row lg:gap-0">
+                {applicationJourney.map((step, index) => (
+                  <div key={step.id} className="flex flex-1 flex-col items-center text-center relative">
+                    <div
+                      className={`relative z-10 flex h-12 w-12 items-center justify-center rounded-full border-2 font-semibold transition-all duration-300 ${
+                        step.status === 'complete'
+                          ? 'border-green-500 bg-green-500 text-white shadow-lg shadow-green-500/25'
+                          : step.status === 'current'
+                            ? 'border-amber-500 bg-amber-500 text-white shadow-lg shadow-amber-500/25 animate-pulse'
+                            : 'border-muted-foreground/30 bg-muted text-muted-foreground'
+                      }`}
+                      aria-current={step.status === 'current' ? 'step' : undefined}
+                    >
+                      {step.status === 'complete' ? (
+                        <CheckCircle2 className="h-6 w-6" />
+                      ) : (
+                        <span>{index + 1}</span>
+                      )}
+                    </div>
+                    
+                    <div className="mt-4 space-y-1">
+                      <p className={`text-sm font-semibold ${
+                        step.status === 'complete' || step.status === 'current' 
+                          ? 'text-foreground' 
+                          : 'text-muted-foreground'
+                      }`}>
+                        {step.label}
+                      </p>
+                      
+                      {step.status === 'current' && (
+                        <div className="flex items-center justify-center gap-1 text-xs text-amber-600">
+                          <div className="w-1 h-1 bg-amber-500 rounded-full animate-bounce" />
+                          <div className="w-1 h-1 bg-amber-500 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }} />
+                          <div className="w-1 h-1 bg-amber-500 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }} />
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
+              </div>
+            </div>
           </CardContent>
         </Card>
-        
-        <Card>
-            <CardHeader>
-                <CardTitle>{t('repayment_trends')}</CardTitle>
-                <CardDescription>{t('payment_performance')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <ChartContainer config={repaymentChartConfig} className="h-[300px] w-full">
-                    <AreaChart data={repaymentTrends}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="name" />
-                        <YAxis />
-                        <Tooltip content={<ChartTooltipContent indicator="line" />} />
-                        <Legend />
-                        <Area type="monotone" dataKey="paid" stackId="1" stroke="var(--color-paid)" fill="var(--color-paid)" fillOpacity={0.4} />
-                        <Area type="monotone" dataKey="due" stackId="1" stroke="var(--color-due)" fill="var(--color-due)" fillOpacity={0.4}/>
-                    </AreaChart>
-                </ChartContainer>
-            </CardContent>
+
+        <Card className="border-0 shadow-lg">
+          <CardHeader className="pb-6">
+            <CardTitle className="flex items-center gap-2 text-xl">
+              <div className="w-8 h-8 bg-gradient-to-br from-orange-500 to-red-600 rounded-lg flex items-center justify-center">
+                <BarChart3 className="h-4 w-4 text-white" />
+              </div>
+              {safeT(t, 'consumption_behavior', 'Consumption Behavior')}
+            </CardTitle>
+            <CardDescription className="text-base">{safeT(t, 'spending_habits', 'Your spending patterns over the last 7 months')}</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-2">
+            <ChartContainer config={chartConfig} className="h-[350px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={consumptionBehavior} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--muted-foreground))" opacity={0.3} />
+                  <XAxis 
+                    dataKey="name" 
+                    tickLine={false} 
+                    axisLine={false} 
+                    tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
+                  />
+                  <YAxis 
+                    tickLine={false} 
+                    axisLine={false}
+                    tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
+                  />
+                  <Tooltip 
+                    content={<ChartTooltipContent indicator="dot" />} 
+                    cursor={{ fill: 'hsl(var(--muted))', opacity: 0.1 }}
+                  />
+                  <Legend />
+                  <Bar 
+                    dataKey="essential" 
+                    fill="var(--color-essential)" 
+                    radius={[4, 4, 0, 0]} 
+                    name="Essential Spending"
+                  />
+                  <Bar 
+                    dataKey="discretionary" 
+                    fill="var(--color-discretionary)" 
+                    radius={[4, 4, 0, 0]} 
+                    name="Discretionary Spending"
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </ChartContainer>
+          </CardContent>
         </Card>
       </TabsContent>
-      
-      <TabsContent value="profile" className="space-y-6 mt-0">
+
+        {/* -------------------- Repayments -------------------- */}
+        <TabsContent value="repayments" className="space-y-8 mt-0 p-1">
+        <Card className="border-0 shadow-lg">
+          <CardHeader className="pb-6">
+            <CardTitle className="flex items-center gap-2 text-xl">
+              <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-600 rounded-lg flex items-center justify-center">
+                <IndianRupee className="h-4 w-4 text-white" />
+              </div>
+              {safeT(t, 'repayment_schedule', 'Repayment Schedule')}
+            </CardTitle>
+            <CardDescription className="text-base">{safeT(t, 'upcoming_payments', 'Your upcoming and past payments')}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="rounded-lg border bg-card/50">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-b bg-muted/30">
+                    <TableHead className="font-semibold">Due Date</TableHead>
+                    <TableHead className="font-semibold">Amount</TableHead>
+                    <TableHead className="font-semibold">Status</TableHead>
+                    <TableHead className="text-right font-semibold">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {formattedRepayments.map(payment => (
+                    <TableRow key={payment.id} className="hover:bg-muted/20 transition-colors">
+                      <TableCell className="font-medium">{payment.dueDate}</TableCell>
+                      <TableCell className="font-semibold flex items-center">
+                        <IndianRupee className="h-4 w-4 mr-1 text-muted-foreground" />
+                        {Number(payment.amount).toLocaleString()}
+                      </TableCell>
+                      <TableCell>
+                        <Badge 
+                          variant={payment.status === 'Paid' ? 'outline' : 'default'} 
+                          className={payment.status === 'Paid' 
+                            ? 'border-green-600 text-green-600 bg-green-50' 
+                            : payment.status === 'Upcoming'
+                              ? 'bg-blue-100 text-blue-700 border-blue-200'
+                              : ''
+                          }
+                        >
+                          {payment.status === 'Paid' && <CheckCircle2 className="mr-1 h-3 w-3" />}
+                          {payment.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {payment.status === 'Upcoming' ? (
+                          <Button size="sm" className="bg-blue-600 hover:bg-blue-700">Pay Now</Button>
+                        ) : (
+                          <Button size="sm" variant="outline" disabled>View</Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-0 shadow-lg">
+          <CardHeader className="pb-6">
+            <CardTitle className="flex items-center gap-2 text-xl">
+              <div className="w-8 h-8 bg-gradient-to-br from-green-500 to-teal-600 rounded-lg flex items-center justify-center">
+                <BarChart3 className="h-4 w-4 text-white" />
+              </div>
+              {safeT(t, 'repayment_trends', 'Repayment Trends')}
+            </CardTitle>
+            <CardDescription className="text-base">{safeT(t, 'payment_performance', 'Your payment performance over time')}</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-2">
+            <ChartContainer config={repaymentChartConfig} className="h-[350px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={repaymentTrends} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--muted-foreground))" opacity={0.3} />
+                  <XAxis 
+                    dataKey="name" 
+                    tickLine={false} 
+                    axisLine={false}
+                    tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
+                  />
+                  <YAxis 
+                    tickLine={false} 
+                    axisLine={false}
+                    tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
+                  />
+                  <Tooltip 
+                    content={<ChartTooltipContent indicator="line" />} 
+                    cursor={{ stroke: 'hsl(var(--muted-foreground))', strokeWidth: 1, strokeDasharray: '3 3' }}
+                  />
+                  <Legend />
+                  <Area 
+                    type="monotone" 
+                    dataKey="paid" 
+                    stackId="1" 
+                    stroke="var(--color-paid)" 
+                    fill="var(--color-paid)" 
+                    fillOpacity={0.6}
+                    name="Paid Amount"
+                  />
+                  <Area 
+                    type="monotone" 
+                    dataKey="due" 
+                    stackId="1" 
+                    stroke="var(--color-due)" 
+                    fill="var(--color-due)" 
+                    fillOpacity={0.6}
+                    name="Due Amount"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+      </TabsContent>
+
+        {/* -------------------- Profile -------------------- */}
+        <TabsContent value="profile" className="space-y-8 mt-0 p-1">
         <Card>
           <CardHeader>
-            <CardTitle>{t('profile_information')}</CardTitle>
-            <CardDescription>{t('manage_details')}</CardDescription>
+            <CardTitle>{safeT(t, 'profile_information', 'Profile Information')}</CardTitle>
+            <CardDescription>{safeT(t, 'manage_details', 'Manage details')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-             <div className="flex items-center space-x-4">
-               <Avatar className="h-16 w-16">
-                 <AvatarImage src={user?.avatar} />
-                 <AvatarFallback>{user?.name.charAt(0)}</AvatarFallback>
-               </Avatar>
-               <div>
-                  <h3 className="text-lg font-semibold">{user?.name}</h3>
-                  <p className="text-sm text-muted-foreground">{user?.email}</p>
-               </div>
-             </div>
-             <Button variant="outline">{t('edit_profile')}</Button>
+            <ProfileBlock user={user ?? undefined} t={t} />
+            <Button variant="outline">{safeT(t, 'edit_profile', 'Edit Profile')}</Button>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>{t('saved_bills')}</CardTitle>
-            <CardDescription>{t('saved_bills_desc')}</CardDescription>
+            <CardTitle>{safeT(t, 'saved_bills', 'Saved Bills')}</CardTitle>
+            <CardDescription>{safeT(t, 'saved_bills_desc', '')}</CardDescription>
           </CardHeader>
           <CardContent>
             {savedBills.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">
-                {t('no_bills_saved')}
-              </p>
+              <p className="text-sm text-muted-foreground text-center py-8">{safeT(t, 'no_bills_saved', "You haven't saved any bills yet. Upload one in the 'Bill Upload' tab.")}</p>
             ) : (
               <div className="space-y-4">
                 {savedBills.map((bill, index) => (
                   <Card key={index} className="bg-muted/50">
                     <CardHeader className="pb-2">
-                       <CardTitle className="text-lg flex items-center justify-between">
-                         <span>{bill.vendorName}</span>
-                         <span className="text-lg font-bold flex items-center"><IndianRupee className="inline h-4 w-4 mr-1"/>{bill.totalAmount}</span>
-                       </CardTitle>
-                       <CardDescription>{bill.transactionDate}</CardDescription>
+                      <CardTitle className="text-lg flex items-center justify-between">
+                        <span>{bill.vendorName}</span>
+                        <span className="text-lg font-bold flex items-center"><IndianRupee className="inline h-4 w-4 mr-1" />{bill.totalAmount}</span>
+                      </CardTitle>
+                      <CardDescription>{bill.transactionDate}</CardDescription>
                     </CardHeader>
                     <CardContent>
-                       <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Item</TableHead>
-                              <TableHead className="text-right">Amount</TableHead>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Item</TableHead>
+                            <TableHead className="text-right">Amount</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {bill.lineItems.map((item, i) => (
+                            <TableRow key={i}>
+                              <TableCell>{item.description}</TableCell>
+                              <TableCell className="text-right flex items-center justify-end"><IndianRupee className="inline h-4 w-4 mr-1" />{item.amount}</TableCell>
                             </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {bill.lineItems.map((item, i) => (
-                              <TableRow key={i}>
-                                <TableCell>{item.description}</TableCell>
-                                <TableCell className="text-right flex items-center justify-end"><IndianRupee className="inline h-4 w-4 mr-1"/>{item.amount}</TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                       </Table>
+                          ))}
+                        </TableBody>
+                      </Table>
                     </CardContent>
                   </Card>
                 ))}
@@ -307,32 +704,33 @@ export default function BeneficiaryDashboard({ activeTab = 'overview' }: { activ
         </Card>
       </TabsContent>
 
-       <TabsContent value="advice" className="space-y-6 mt-0">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('ai_financial_advice')}</CardTitle>
-              <CardDescription>{t('personalized_tips')}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {financialAdvice.map(item => (
+        {/* -------------------- Advice -------------------- */}
+        <TabsContent value="advice" className="space-y-8 mt-0 p-1">
+        <Card>
+          <CardHeader>
+            <CardTitle>{safeT(t, 'ai_financial_advice', 'AI Financial Advice')}</CardTitle>
+            <CardDescription>{safeT(t, 'personalized_tips', '')}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {financialAdvice.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No advice available right now.</p>
+            ) : (
+              financialAdvice.map(item => (
                 <div key={item.id} className="flex items-start space-x-4 rounded-lg border p-4 transition-all hover:shadow-md hover:bg-muted/50">
-                  <div className="flex-shrink-0 pt-1">
-                    <Lightbulb className="h-6 w-6 text-primary" />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold">{item.title}</h3>
-                    <p className="text-sm text-muted-foreground">{item.advice}</p>
-                  </div>
+                  <div className="flex-shrink-0 pt-1"><Lightbulb className="h-6 w-6 text-primary" /></div>
+                  <div><h3 className="font-semibold">{item.title}</h3><p className="text-sm text-muted-foreground">{item.advice}</p></div>
                 </div>
-              ))}
-            </CardContent>
-          </Card>
-       </TabsContent>
-      
-       <TabsContent value="bill-upload" className="mt-0">
-          <BillUpload onBillConfirmed={handleSaveBill} />
-       </TabsContent>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </TabsContent>
 
-    </Tabs>
+        {/* -------------------- Bill Upload -------------------- */}
+        <TabsContent value="bill-upload" className="mt-0 p-1">
+          <BillUpload onBillConfirmed={handleSaveBill} />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 }

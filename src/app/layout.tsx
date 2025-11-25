@@ -8,9 +8,9 @@ import { LanguageProvider } from '@/contexts/language-context';
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
 export const metadata: Metadata = {
-  title: 'AI Credit Assist',
+  title: 'UDAAN! - AI Credit Scoring',
   description:
-    'AI-Powered Composite Credit Scoring System for NBCFDC. Empowering India through AI-Driven Credit Scoring.',
+    'UDAAN! AI-Driven Beneficiary Credit Scoring and Risk Assessment System for Direct Digital Lending. Smart India Hackathon 2025.',
 };
 
 export default function RootLayout({

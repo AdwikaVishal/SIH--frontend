@@ -18,6 +18,10 @@ import {
 import { Logo } from '@/components/layout/logo';
 import BeneficiaryDashboard from '@/components/dashboards/beneficiary-dashboard';
 import OfficerDashboard from '@/components/dashboards/officer-dashboard';
+import CreditAssessment from '@/components/credit-scoring/credit-assessment';
+import FigmaIntegration from '@/components/integration/figma-integration';
+import NotificationsCenter from '@/components/dashboards/notifications-center';
+import ScoreExplainability from '@/components/dashboards/score-explainability';
 import {
   LayoutDashboard,
   Users,
@@ -26,7 +30,9 @@ import {
   HelpCircle,
   Lightbulb,
   UploadCloud,
-  Languages,
+  BellRing,
+  Brain,
+  ShieldAlert,
 } from 'lucide-react';
 import { UserNav } from '@/components/layout/user-nav';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -41,6 +47,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useLanguage } from '@/contexts/language-context';
+import { LanguageToggle } from '@/components/layout/language-toggle';
+import { MOCK_NOTIFICATION_CENTER } from '@/lib/data';
 
 function DashboardSidebar() {
   const { user } = useAuth();
@@ -55,7 +63,7 @@ function DashboardSidebar() {
       const tab = href.substring(1);
       router.push(`/dashboard?tab=${tab}`);
     } else {
-       toast({ title: `Navigating to ${href.substring(1)}`});
+       toast({ title: `Navigating to ${href.substring(1)}` });
        // In a real app, you would use: router.push(href);
     }
   };
@@ -87,6 +95,26 @@ function DashboardSidebar() {
         icon: <UploadCloud />,
         label: t('sidebar_bill_upload'),
       },
+      {
+        id: 'credit-score',
+        icon: <BarChart3 />,
+        label: 'UDAAN Score',
+      },
+      {
+        id: 'xai',
+        icon: <Brain />,
+        label: t('sidebar_xai'),
+      },
+      {
+        id: 'integration',
+        icon: <Settings />,
+        label: 'Integration',
+      },
+      {
+        id: 'notifications',
+        icon: <BellRing />,
+        label: t('sidebar_notifications'),
+      },
     ],
     officer: [
       {
@@ -95,9 +123,14 @@ function DashboardSidebar() {
         label: t('sidebar_dashboard'),
       },
       {
-        id: 'beneficiaries',
-        icon: <Users />,
-        label: t('sidebar_beneficiaries'),
+        id: 'risk-monitoring',
+        icon: <ShieldAlert />,
+        label: 'Risk Monitoring',
+      },
+      {
+        id: 'notifications',
+        icon: <BellRing />,
+        label: t('sidebar_notifications'),
       },
     ],
   };
@@ -157,64 +190,18 @@ function DashboardSidebar() {
   );
 }
 
-function LanguageSwitcher() {
-    const { setLanguage } = useLanguage();
-    const { toast } = useToast();
-
-    const handleLanguageChange = (lang: 'en' | 'hi' | 'bn' | 'ta') => {
-        if (lang === 'en' || lang === 'hi') {
-          setLanguage(lang);
-          toast({
-              title: 'Language Switched',
-              description: `Language has been set to ${lang === 'en' ? 'English' : 'Hindi'}.`,
-          });
-        } else {
-           toast({
-                title: 'Language Not Available',
-                description: 'This language is not yet supported in the prototype.',
-                variant: 'destructive'
-            });
-        }
-    };
-
-    return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon">
-                    <Languages className="h-5 w-5" />
-                    <span className="sr-only">Change language</span>
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => handleLanguageChange('en')}>
-                    English
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => handleLanguageChange('hi')}>
-                    हिंदी
-                </DropdownMenuItem>
-                 <DropdownMenuItem onSelect={() => handleLanguageChange('bn')}>
-                    বাংলা
-                </DropdownMenuItem>
-                 <DropdownMenuItem onSelect={() => handleLanguageChange('ta')}>
-                    தமிழ்
-                </DropdownMenuItem>
-            </DropdownMenuContent>
-        </DropdownMenu>
-    );
-}
-
 function DashboardHeader() {
   const { user } = useAuth();
   const { t } = useLanguage();
   const roleHeadings = {
-    beneficiary: "beneficiary_dashboard",
-    officer: "officer_dashboard",
-  }
+    beneficiary: "beneficiary_dashboard" as const,
+    officer: "officer_dashboard" as const,
+  };
   return (
     <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-4 border-b bg-background/80 px-4 backdrop-blur-sm md:px-6">
       <h1 className="text-xl font-semibold">{user ? t(roleHeadings[user.role]) : 'Dashboard'}</h1>
       <div className="flex items-center gap-2">
-        <LanguageSwitcher />
+        <LanguageToggle />
         <UserNav />
       </div>
     </header>
@@ -246,9 +233,27 @@ export default function DashboardPage() {
   const renderDashboard = () => {
     switch (user.role) {
       case 'beneficiary':
+        if (tab === 'credit-score') {
+          return <CreditAssessment beneficiaryId={user.id || 'BEN001'} />;
+        }
+        if (tab === 'integration') {
+          return <FigmaIntegration />;
+        }
+        if (tab === 'notifications') {
+          return <NotificationsCenter />;
+        }
+        if (tab === 'xai') {
+          return <ScoreExplainability />;
+        }
+        if (tab === 'notifications') {
+          return <NotificationsCenter />;
+        }
         return <BeneficiaryDashboard activeTab={tab} />;
       case 'officer':
-        return <OfficerDashboard />;
+        if (tab === 'notifications') {
+          return <NotificationsCenter />;
+        }
+        return <OfficerDashboard activeTab={tab} />;
       default:
         return <div>Invalid Role. Please contact support.</div>;
     }

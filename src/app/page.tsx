@@ -7,7 +7,7 @@ import {
   BarChart,
   CheckCircle,
   Database,
-  Users,
+
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -83,10 +83,10 @@ export default function Home() {
           <div className="container grid grid-cols-1 items-center gap-8 py-20 md:grid-cols-2 lg:py-32">
             <div className="space-y-6 text-center md:text-left">
               <h1 className="font-headline text-4xl font-bold tracking-tighter md:text-5xl lg:text-6xl">
-                {t('landing_hero_title')}
+                UDAAN! AI-Driven Credit Scoring
               </h1>
               <p className="mx-auto max-w-[700px] text-lg text-gray-200 md:mx-0">
-                {t('landing_hero_subtitle')}
+                Empowering genuine low-income beneficiaries with transparent, AI-powered credit assessment for direct digital lending
               </p>
               <div className="space-x-4">
                 <Button size="lg" asChild variant="secondary">
@@ -115,53 +115,49 @@ export default function Home() {
           <div className="container">
             <div className="mx-auto mb-12 max-w-2xl text-center">
               <h2 className="font-headline text-3xl font-bold tracking-tighter sm:text-4xl">
-                A Seamless Path to Financial Empowerment
+                UDAAN! Core Features
               </h2>
               <p className="mt-4 text-muted-foreground">
-                Our innovative 3-step process simplifies credit scoring, making
-                it transparent, fair, and accessible for everyone.
+                Dual ML pipelines with explainable AI for transparent, fair credit decisions
               </p>
             </div>
             <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
               <Card className="transform transition-transform duration-300 hover:-translate-y-2 hover:shadow-xl">
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-xl font-bold">
-                    1. Data Integration
-                  </CardTitle>
-                  <Database className="h-8 w-8 text-primary" />
-                </CardHeader>
-                <CardContent>
-                  <p className="text-muted-foreground">
-                    We securely gather diverse data points to create a holistic
-                    financial profile beyond traditional metrics.
-                  </p>
-                </CardContent>
-              </Card>
-              <Card className="transform transition-transform duration-300 hover:-translate-y-2 hover:shadow-xl">
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-xl font-bold">
-                    2. AI Scoring
+                    Dual ML Pipelines
                   </CardTitle>
                   <BarChart className="h-8 w-8 text-primary" />
                 </CardHeader>
                 <CardContent>
                   <p className="text-muted-foreground">
-                    Our advanced AI analyzes the data to generate a fair,
-                    unbiased composite credit score in real-time.
+                    Risk Assessment + Income Classification using alternative data sources like utility bills and mobile usage
                   </p>
                 </CardContent>
               </Card>
               <Card className="transform transition-transform duration-300 hover:-translate-y-2 hover:shadow-xl">
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-xl font-bold">
-                    3. Empowerment
+                    Explainable AI
                   </CardTitle>
-                  <Users className="h-8 w-8 text-primary" />
+                  <CheckCircle className="h-8 w-8 text-primary" />
                 </CardHeader>
                 <CardContent>
                   <p className="text-muted-foreground">
-                    Unlock access to fair credit, financial products, and
-                    literacy tools to grow your dreams.
+                    K-Means consensus with LIME/SHAP for transparent, auditable decisions every beneficiary can understand
+                  </p>
+                </CardContent>
+              </Card>
+              <Card className="transform transition-transform duration-300 hover:-translate-y-2 hover:shadow-xl">
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-xl font-bold">
+                    Composite Scoring
+                  </CardTitle>
+                  <Database className="h-8 w-8 text-primary" />
+                </CardHeader>
+                <CardContent>
+                  <p className="text-muted-foreground">
+                    Weighted fusion of risk and income scores into Priority/Normal/Conditional lending categories
                   </p>
                 </CardContent>
               </Card>
@@ -242,8 +238,7 @@ export default function Home() {
       <footer className="border-t">
         <div className="container flex h-16 items-center justify-between">
           <p className="text-sm text-muted-foreground">
-            &copy; {new Date().getFullYear()} AI Credit Assist. All rights
-            reserved.
+            &copy; {new Date().getFullYear()} UDAAN! Team BMS/SIH2025/07. Smart India Hackathon 2025.
           </p>
           <div className="flex items-center gap-4">
             <Link href="#" className="text-sm hover:text-primary">

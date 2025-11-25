@@ -10,6 +10,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
   Card,
   CardContent,
@@ -77,6 +78,7 @@ import {
 import { useLanguage } from '@/contexts/language-context';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import RiskMonitoringCenter from './risk-monitoring-center';
 
 type Beneficiary = (typeof MOCK_BENEFICIARIES_LIST)[0];
 
@@ -108,49 +110,146 @@ function RiskAnalysisDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   if (!beneficiary) return null;
-  const risk = beneficiary.risk as keyof typeof riskIcon;
+  
+  const compositeScore = beneficiary.score;
+  const repaymentScore = Math.min(1000, Math.round(compositeScore * 1.05));
+  const incomeScore = Math.min(1000, Math.round(compositeScore * 0.78));
+  const fraudRisk = Math.max(5, Math.min(25, Math.round((1000 - compositeScore) / 40)));
+  
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {riskIcon[risk]}
-            Risk Analysis for {beneficiary.name}
-          </DialogTitle>
-          <DialogDescription>
-            AI-generated insights into the beneficiary's credit risk profile.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="flex justify-around rounded-lg bg-muted p-4 text-center">
+      <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
+        {/* Header */}
+        <div className="flex items-center gap-4 pb-4 border-b">
+          <Avatar className="h-16 w-16">
+            <AvatarFallback className="text-2xl bg-muted">
+              {beneficiary.name.split(' ').map(n => n[0]).join('')}
+            </AvatarFallback>
+          </Avatar>
+          <div>
+            <h2 className="text-2xl font-bold">{beneficiary.name}</h2>
+            <p className="text-muted-foreground">{beneficiary.id}</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
+          {/* Left Column - Credit Score Analysis */}
+          <div className="space-y-6">
             <div>
-              <p className="text-sm text-muted-foreground">AI Score</p>
-              <p className="text-2xl font-bold">{beneficiary.score}</p>
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Risk Level</p>
-              <div className="text-2xl font-bold flex items-center gap-2 justify-center">
-                <Badge
-                  variant={riskVariant[beneficiary.risk]}
-                  className={cn(
-                    riskColorClass[beneficiary.risk as keyof typeof riskColorClass],
-                    'text-base'
-                  )}
-                >
-                  {beneficiary.risk}
+              <h3 className="text-xl font-semibold mb-4">Credit Score Analysis</h3>
+              
+              <div className="bg-muted/30 rounded-lg p-6 text-center space-y-4">
+                <p className="text-sm text-muted-foreground">Composite Beneficiary Score</p>
+                <div className="text-6xl font-bold text-blue-600">{compositeScore}</div>
+                <Badge className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-1 text-sm">
+                  Low Risk - Low Need
                 </Badge>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 mt-4">
+                <div className="bg-blue-50 rounded-lg p-4 text-center">
+                  <p className="text-xs text-blue-600 font-medium mb-1">Repayment</p>
+                  <p className="text-2xl font-bold text-blue-700">{repaymentScore}</p>
+                </div>
+                <div className="bg-green-50 rounded-lg p-4 text-center">
+                  <p className="text-xs text-green-600 font-medium mb-1">Income</p>
+                  <p className="text-2xl font-bold text-green-700">{incomeScore}</p>
+                </div>
+                <div className="bg-red-50 rounded-lg p-4 text-center">
+                  <p className="text-xs text-red-600 font-medium mb-1">Fraud Risk</p>
+                  <p className="text-2xl font-bold text-red-700">{fraudRisk}%</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Historical Loan Performance */}
+            <div>
+              <h3 className="text-xl font-semibold mb-4">Historical Loan Performance</h3>
+              <div className="bg-muted/30 rounded-lg p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-4 h-1 bg-blue-600 rounded"></div>
+                  <span className="text-sm text-muted-foreground">Repayment Consistency</span>
+                </div>
+                <div className="h-48 flex items-end justify-between gap-2 border-l border-b border-muted pl-2 pb-2">
+                  {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'].map((month, i) => {
+                    const height = 70 + Math.random() * 30;
+                    return (
+                      <div key={month} className="flex-1 flex flex-col items-center gap-1">
+                        <div 
+                          className="w-full bg-blue-600 rounded-t transition-all hover:bg-blue-700"
+                          style={{ height: `${height}%` }}
+                        />
+                        <span className="text-xs text-muted-foreground">{month}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex justify-between text-xs text-muted-foreground mt-2">
+                  <span>0</span>
+                  <span>110</span>
+                </div>
               </div>
             </div>
           </div>
-          <div>
-            <h4 className="font-semibold mb-2">Key Risk Factors:</h4>
-            <ul className="space-y-2 list-disc list-inside">
-              {beneficiary.riskFactors.map((factor, index) => (
-                <li key={index} className="text-sm text-foreground">
-                  {factor}
-                </li>
-              ))}
-            </ul>
+
+          {/* Right Column - XAI & Profile */}
+          <div className="space-y-6">
+            <div>
+              <h3 className="text-xl font-semibold mb-4">Score Explainability (XAI)</h3>
+              
+              <div className="space-y-4">
+                <div>
+                  <h4 className="font-semibold mb-3">Key Score Factors:</h4>
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between p-3 bg-green-50 rounded-lg">
+                      <div>
+                        <p className="font-medium">Repayment Performance</p>
+                        <p className="text-sm text-muted-foreground">Repayment rate is 100%</p>
+                      </div>
+                      <span className="text-green-600 font-semibold">+200 pts</span>
+                    </div>
+                    <div className="flex items-start justify-between p-3 bg-green-50 rounded-lg">
+                      <div>
+                        <p className="font-medium">Repeat Borrower</p>
+                        <p className="text-sm text-muted-foreground">Beneficiary has a history of previous loans</p>
+                      </div>
+                      <span className="text-green-600 font-semibold">+100 pts</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold mb-3">Consumption & Profile</h4>
+                  <div className="space-y-2 bg-muted/30 rounded-lg p-4">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Business Activity:</span>
+                      <span className="font-medium">Retail Shop</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Location:</span>
+                      <span className="font-medium">{beneficiary.region}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Electricity Usage:</span>
+                      <span className="font-medium">250 kWh/month</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Utility Bill Payments:</span>
+                      <span className="font-medium text-green-600">On-Time</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold mb-3">Audit Trail</h4>
+                  <div className="bg-muted/30 rounded-lg p-4">
+                    <p className="text-sm text-muted-foreground">
+                      {new Date().toLocaleString()}: Details Viewed by Admin.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </DialogContent>
@@ -158,7 +257,11 @@ function RiskAnalysisDialog({
   );
 }
 
-export default function OfficerDashboard() {
+interface OfficerDashboardProps {
+  activeTab?: string;
+}
+
+export default function OfficerDashboard({ activeTab = 'dashboard' }: OfficerDashboardProps) {
   const { t } = useLanguage();
   const { toast } = useToast();
   const [beneficiaries, setBeneficiaries] = useState(MOCK_BENEFICIARIES_LIST);
@@ -201,6 +304,11 @@ export default function OfficerDashboard() {
     }
     return beneficiaries.filter((b) => b.risk === riskFilter);
   }, [beneficiaries, riskFilter]);
+
+  // Render Risk Monitoring Center if that tab is active
+  if (activeTab === 'risk-monitoring') {
+    return <RiskMonitoringCenter />;
+  }
 
   return (
     <div className="space-y-6">

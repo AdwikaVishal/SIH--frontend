@@ -4,7 +4,7 @@
 import React, { createContext, useContext, useState, ReactNode, useCallback } from 'react';
 import { translations, TranslationKey } from '@/lib/translations';
 
-type Language = 'en' | 'hi';
+export type Language = 'en' | 'hi' | 'ur' | 'ta';
 
 interface LanguageContextType {
   language: Language;

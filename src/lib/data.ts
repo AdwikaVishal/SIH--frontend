@@ -6,6 +6,9 @@ export type User = {
   avatar: string;
   role: 'beneficiary' | 'officer';
   region: string;
+  aadhaar: string;
+  phone: string;
+  preferredLanguage?: 'en' | 'hi' | 'ur' | 'ta';
 };
 
 export const MOCK_USERS: User[] = [
@@ -16,6 +19,9 @@ export const MOCK_USERS: User[] = [
     avatar: 'https://i.pravatar.cc/150?u=usr_001',
     role: 'beneficiary',
     region: 'Maharashtra',
+    aadhaar: '5214 7810 2234',
+    phone: '+91 9876543210',
+    preferredLanguage: 'hi',
   },
   {
     id: 'usr_002',
@@ -24,6 +30,9 @@ export const MOCK_USERS: User[] = [
     avatar: 'https://i.pravatar.cc/150?u=usr_002',
     role: 'officer',
     region: 'National',
+    aadhaar: '6543 1987 2200',
+    phone: '+91 9988776655',
+    preferredLanguage: 'en',
   },
    {
     id: 'usr_004',
@@ -32,6 +41,9 @@ export const MOCK_USERS: User[] = [
     avatar: 'https://i.pravatar.cc/150?u=usr_004',
     role: 'beneficiary',
     region: 'Bihar',
+    aadhaar: '3321 8845 1098',
+    phone: '+91 9822011199',
+    preferredLanguage: 'hi',
   },
    {
     id: 'usr_005',
@@ -40,16 +52,44 @@ export const MOCK_USERS: User[] = [
     avatar: 'https://i.pravatar.cc/150?u=usr_005',
     role: 'beneficiary',
     region: 'Uttar Pradesh',
+    aadhaar: '4411 7788 5522',
+    phone: '+91 9000034567',
+    preferredLanguage: 'en',
   },
 ];
 
 export const MOCK_BENEFICIARY_DATA = {
   creditScore: 786,
   riskLevel: 'Low',
+  scoreSummary: {
+    label: 'Confident Low Risk',
+    updatedAt: 'Updated 2 hrs ago',
+    opportunity: 'Eligible for ₹2,00,000 micro-loan',
+    gradient: 'from-[#1CA676] to-[#1F3D7A]',
+  },
+  scoreBands: {
+    risk: [
+      { name: 'Low', value: 68, color: '#1CA676' },
+      { name: 'Medium', value: 22, color: '#F6A623' },
+      { name: 'High', value: 10, color: '#D64550' },
+    ],
+    income: [
+      { name: 'Stable', value: 60, color: '#1F3D7A' },
+      { name: 'Seasonal', value: 27, color: '#1CA676' },
+      { name: 'Irregular', value: 13, color: '#F6A623' },
+    ],
+  },
   insights: [
     'Excellent repayment history.',
     'Diversified sources of income.',
     'Low credit utilization.',
+  ],
+  applicationJourney: [
+    { id: 'profile', label: 'Profile Submitted', status: 'complete' },
+    { id: 'documents', label: 'Documents Uploaded', status: 'complete' },
+    { id: 'verification', label: 'Verification', status: 'current' },
+    { id: 'scoring', label: 'AI Scoring', status: 'upcoming' },
+    { id: 'disbursement', label: 'Disbursement', status: 'upcoming' },
   ],
   repaymentSchedule: [
     { id: 'pay_01', dueDate: '2024-08-05', amount: 5000, status: 'Paid' },
@@ -78,7 +118,91 @@ export const MOCK_BENEFICIARY_DATA = {
     { id: 'adv_1', title: 'Tip for Rural Entrepreneurs', advice: 'Consider using UPI for business transactions to create a digital footprint, which can improve your credit score.'},
     { id: 'adv_2', title: 'Saving for a Rainy Day', advice: 'Try to save at least 10% of your monthly income in a separate savings account for emergencies.'},
     { id: 'adv_3', title: 'Understanding Interest', advice: 'Always check the interest rate on any loan. A lower rate can save you a lot of money over time.'}
-  ]
+  ],
+  xaiSummary: {
+    highlights: [
+      {
+        title: 'Approval Boosters',
+        bullets: [
+          '100% on-time utility bill payments in last 12 months',
+          'Mobile recharge pattern shows steady consumption',
+          'Household income mapped to ₹38K stable inflows',
+        ],
+      },
+      {
+        title: 'Risk Mitigators',
+        bullets: [
+          'No duplicate documents detected',
+          'Geo-tagged uploads match registered address',
+          'Community cooperative membership verified',
+        ],
+      },
+    ],
+    contributions: [
+      { feature: 'Utility payment cadence', value: 32, impact: 'positive' },
+      { feature: 'Recharge frequency', value: 18, impact: 'positive' },
+      { feature: 'Household income stability', value: 24, impact: 'positive' },
+      { feature: 'Seasonal income dips', value: 12, impact: 'negative' },
+      { feature: 'Manual verification pending', value: 8, impact: 'negative' },
+    ],
+    simplified: [
+      {
+        title: 'Payments',
+        description: 'आपके बिजली और मोबाइल भुगतान समय पर होने से आपका स्कोर बढ़ा।',
+      },
+      {
+        title: 'Income',
+        description: 'स्थिर मासिक आय और सामुदायिक सहकारी से अतिरिक्त सहारा मिला।',
+      },
+      {
+        title: 'Next Step',
+        description: 'फील्ड सत्यापन पूरा होते ही ऋण वितरण संभव है।',
+      },
+    ],
+  },
+  notifications: {
+    systemAlerts: [
+      {
+        id: 'sys-1',
+        title: 'RBI compliance update',
+        description: 'New guideline for alternative data verification',
+        time: '5m ago',
+        severity: 'high',
+      },
+      {
+        id: 'sys-2',
+        title: 'Translation module standby',
+        description: 'Tamil translations running in standby to save cost',
+        time: '1h ago',
+        severity: 'medium',
+      },
+    ],
+    newApplications: [
+      {
+        id: 'app-1',
+        title: 'Amit Kumar submitted documents',
+        description: 'Awaiting officer validation',
+        time: 'Just now',
+        severity: 'info',
+      },
+      {
+        id: 'app-2',
+        title: 'Sunita Devi requested re-score',
+        description: 'Auto-ingesting new recharge bills',
+        time: '18m ago',
+        severity: 'info',
+      },
+    ],
+    performanceWarnings: [
+      {
+        id: 'perf-1',
+        title: 'High-risk cluster drift',
+        description: 'North Bihar cluster default probability +6%',
+        time: '2h ago',
+        severity: 'critical',
+      },
+    ],
+  },
 };
 
 export const MOCK_BENEFICIARIES_LIST = [
@@ -115,4 +239,119 @@ export const MOCK_ADMIN_DATA = {
     ]
 };
 
-    
+export const MOCK_NOTIFICATION_CENTER = {
+  systemAlerts: [
+    {
+      id: 'sys-1',
+      title: 'UDAAN compliance bulletin',
+      description: 'Quarterly audit due for Aadhaar masking.',
+      time: '5m ago',
+      severity: 'critical',
+    },
+    {
+      id: 'sys-2',
+      title: 'Translation engine optimized',
+      description: 'Tamil + Urdu modules shifted to standby.',
+      time: '47m ago',
+      severity: 'medium',
+    },
+  ],
+  newApplications: [
+    {
+      id: 'app-1',
+      title: 'Rajesh Kumar • Score 812',
+      description: 'Waiting for officer approval',
+      time: 'Just now',
+      severity: 'info',
+    },
+    {
+      id: 'app-2',
+      title: 'Meena Kumari • Score 640',
+      description: 'Verification escalation triggered',
+      time: '12m ago',
+      severity: 'warning',
+    },
+    {
+      id: 'app-3',
+      title: 'Aarav Sharma requested re-score',
+      description: 'Utility bill ingested',
+      time: '30m ago',
+      severity: 'info',
+    },
+  ],
+  performanceWarnings: [
+    {
+      id: 'perf-1',
+      title: 'Cluster: Eastern Rural MSME',
+      description: 'Default probability +4.3%',
+      time: '1h ago',
+      severity: 'critical',
+    },
+    {
+      id: 'perf-2',
+      title: 'Service level breach risk',
+      description: 'Verification backlog > 200 cases',
+      time: '3h ago',
+      severity: 'warning',
+    },
+  ],
+};
+
+export const MOCK_DOCUMENT_VERIFICATIONS = [
+  {
+    id: 'doc-01',
+    applicant: 'Aarav Sharma',
+    type: 'Electricity Bill',
+    number: 'MSEDCL-9283',
+    uploadedAt: '25 Nov 2025 • 14:10 IST',
+    channel: 'Mobile Upload',
+    status: 'Valid',
+    statusBadge: 'valid',
+    metadata: [
+      { label: 'Issuer', value: 'MSEDCL (Govt. of Maharashtra)' },
+      { label: 'Billing Cycle', value: 'Oct 2025' },
+      { label: 'Amount', value: '₹1,240' },
+      { label: 'Consumer No.', value: '9827312331' },
+      { label: 'Geo-tag', value: 'Nagpur, MH' },
+    ],
+    anomalies: [],
+    previewHint: 'bill-preview-1',
+  },
+  {
+    id: 'doc-02',
+    applicant: 'Meena Kumari',
+    type: 'Prepaid Recharge',
+    number: 'JIO-44821',
+    uploadedAt: '25 Nov 2025 • 12:42 IST',
+    channel: 'WhatsApp Bot',
+    status: 'Suspicious',
+    statusBadge: 'suspicious',
+    metadata: [
+      { label: 'Operator', value: 'Jio' },
+      { label: 'Recharge Value', value: '₹349' },
+      { label: 'Txn ID', value: 'TXN990012' },
+      { label: 'SIM Ownership', value: 'Meena Kumari' },
+      { label: 'Geo-tag', value: 'Patna, BR' },
+    ],
+    anomalies: ['OCR mismatch on Txn ID', 'Potential image tampering detected'],
+    previewHint: 'bill-preview-2',
+  },
+  {
+    id: 'doc-03',
+    applicant: 'Anita Das',
+    type: 'Gas Cylinder Receipt',
+    number: 'HP-73028',
+    uploadedAt: '24 Nov 2025 • 19:25 IST',
+    channel: 'Common Service Center',
+    status: 'Forged',
+    statusBadge: 'forged',
+    metadata: [
+      { label: 'Distributor', value: 'HP Gas' },
+      { label: 'Booking ID', value: 'HP493020' },
+      { label: 'Delivery Date', value: 'Pending' },
+      { label: 'Geo-tag', value: 'Kolkata, WB' },
+    ],
+    anomalies: ['QR code does not resolve', 'Stamp reused from previous upload'],
+    previewHint: 'bill-preview-3',
+  },
+];
