@@ -56,6 +56,7 @@ import {
 } from 'lucide-react';
 import { MOCK_BENEFICIARIES_LIST, MOCK_ADMIN_DATA } from '@/lib/data';
 import { StatCard } from '../shared/stat-card';
+import { IndiaHeatmap } from '../shared/india-heatmap';
 import {
   ResponsiveContainer,
   BarChart,
@@ -561,40 +562,58 @@ export default function OfficerDashboard({ activeTab = 'dashboard' }: OfficerDas
         onOpenChange={setIsDialogOpen}
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Repayment by State</CardTitle>
-          <CardDescription>
-            Visualization of repayment rates across key states.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ChartContainer
-            config={{ repayment: { label: 'Repayment %', color: 'hsl(var(--primary))' } }}
-            className="h-[300px] w-full"
-          >
-            <BarChart data={geoData} layout="vertical" margin={{ left: 20 }}>
-              <CartesianGrid horizontal={false} />
-              <YAxis
-                type="category"
-                dataKey="name"
-                tickLine={false}
-                axisLine={false}
-              />
-              <XAxis type="number" hide />
-              <Tooltip
-                cursor={{ fill: 'hsl(var(--muted))' }}
-                content={<ChartTooltipContent indicator="dot" />}
-              />
-              <Bar
-                dataKey="repayment"
-                radius={5}
-                fill="var(--color-repayment)"
-              />
-            </BarChart>
-          </ChartContainer>
-        </CardContent>
-      </Card>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Repayment by State</CardTitle>
+            <CardDescription>
+              Visualization of repayment rates across key states.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ChartContainer
+              config={{ repayment: { label: 'Repayment %', color: 'hsl(var(--primary))' } }}
+              className="h-[300px] w-full"
+            >
+              <BarChart data={geoData} layout="vertical" margin={{ left: 20 }}>
+                <CartesianGrid horizontal={false} />
+                <YAxis
+                  type="category"
+                  dataKey="name"
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <XAxis type="number" hide />
+                <Tooltip
+                  cursor={{ fill: 'hsl(var(--muted))' }}
+                  content={<ChartTooltipContent indicator="dot" />}
+                />
+                <Bar
+                  dataKey="repayment"
+                  radius={5}
+                  fill="var(--color-repayment)"
+                />
+              </BarChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+
+        <IndiaHeatmap
+          data={[
+            { name: 'Maharashtra', value: 98, color: '' },
+            { name: 'Gujarat', value: 92, color: '' },
+            { name: 'Andhra Pradesh', value: 85, color: '' },
+            { name: 'Uttar Pradesh', value: 95, color: '' },
+            { name: 'Bihar', value: 88, color: '' },
+            { name: 'Rajasthan', value: 99, color: '' },
+            { name: 'Karnataka', value: 94, color: '' },
+            { name: 'Tamil Nadu', value: 91, color: '' },
+            { name: 'West Bengal', value: 87, color: '' },
+            { name: 'Kerala', value: 96, color: '' },
+          ]}
+          title="Geographic Repayment Distribution"
+        />
+      </div>
 
       <div className="grid grid-cols-1">
         <Card>
